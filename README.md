@@ -4,9 +4,11 @@ This NASA Space Apps project explores infrared observations from SPHEREx. React 
 
 ## Run the React Explorer
 
-Start the backend using the instructions below. In a second terminal at the repository root, run:
+Set up the Python environment once, then start both servers from the repository root.
 
 ```sh
+python3.13 -m venv backend/.venv
+backend/.venv/bin/python -m pip install -r requirements.txt
 npm ci
 npm run dev
 ```
@@ -15,17 +17,20 @@ Open the URL Vite prints and choose WISE 0855, Epsilon Indi, Barnard’s Star, R
 
 In the Explorer, set either or both **UTC dates** and choose a **detector band**, then select **Apply filters**. **Clear filters** keeps the sky position and field of view. The Explorer starts at the newest frame. Use Previous, Next, the slider, or Play to move through the latest 20 matching images. Resubmitting a search checks IRSA for newly indexed exposures.
 
-Vite forwards `/api` requests to FastAPI at `127.0.0.1:8000` in dev and preview mode. In production, serve the built frontend and route `/api` to FastAPI on the same origin so relative image URLs resolve.
+The dev command starts FastAPI and waits for it before starting Vite. Vite forwards `/api` to `127.0.0.1:8000`. Press Ctrl+C to stop both. Restart the dev command after editing the backend. If you already started FastAPI separately, stop it before running `npm run dev`.
 
-## Run the backend
+## Deploy on Vercel
 
-From the repository root, use Python 3.13 to create an environment for FastAPI and the astronomy libraries. If you already have a backend virtual environment, start by activating it.
+The existing Vercel project can deploy both parts from the repository root. [vercel.json](vercel.json) builds the React site and routes `/api/sky/*` to [api/index.py](api/index.py), which exposes the same FastAPI app as local development. Vercel starts the Python function on request. Its free Hobby plan covers eligible personal deployments within plan limits. [Vercel Hobby plan](https://vercel.com/docs/plans/hobby)
+
+Deploy the commit containing these files from the existing project's production branch. Verify the site's `/api/sky/search?ra=133.795129&dec=-7.245147&limit=1` returns JSON, then open the returned `image_url` on the same domain or click **View WISE 0855** in the Explorer.
+
+## Run only the backend
+
+After setting up the Python environment above, you can also start FastAPI by itself.
 
 ```sh
-python3.13 -m venv backend/.venv
-source backend/.venv/bin/activate
-python -m pip install -r backend/requirements.txt
-python -m uvicorn backend.main:app --reload
+backend/.venv/bin/python -m uvicorn backend.main:app --reload
 ```
 
 Uvicorn runs the local HTTP server. In `backend.main:app`, `backend.main` is the Python module and `app` is the FastAPI application inside it. Running from the repository root lets Python resolve that module and its imports.

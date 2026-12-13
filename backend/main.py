@@ -27,6 +27,11 @@ def home():
     return {"message": "SPHEREx Explorer API", "docs": "/docs"}
 
 
+@app.get("/healthz", include_in_schema=False)
+def health():
+    return {"status": "ok"}
+
+
 @app.exception_handler(irsa.ArchiveError)
 def archive_error(_request, exc):
     logger.warning("IRSA request failed: %s", exc)

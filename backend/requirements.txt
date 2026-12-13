@@ -1,7 +1,1 @@
-fastapi
-uvicorn
-httpx
-astropy
-numpy
-pillow
-reproject
+-r ../requirements.txt

@@ -15,6 +15,7 @@ dist-ssr
 # Python
 .venv/
 __pycache__/
+.vercel/
 
 # Editor directories and files
 .vscode/*

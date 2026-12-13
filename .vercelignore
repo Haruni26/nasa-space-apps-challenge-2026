@@ -1,0 +1,4 @@
+# The live Explorer fetches FITS from IRSA. These are local sample files.
+*.fits
+**/*.fits
+dist/
