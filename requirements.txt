@@ -4,4 +4,3 @@ httpx
 astropy
 numpy
 pillow
-reproject

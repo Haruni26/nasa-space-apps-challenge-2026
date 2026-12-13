@@ -13,6 +13,7 @@ from PIL import Image
 
 from backend import irsa
 from backend.main import app
+from backend.previews import _sample_bilinear
 
 PRODUCT = "qr3/level2/2026W21_2A/l2b-v27-2026-268/1/level2_2026W21_2A_0001_2D1_spx_l2b-v27-2026-268.fits"
 OLDER_PRODUCT = PRODUCT.replace("0001", "0002")
@@ -130,3 +131,13 @@ class SkyApiTests(unittest.TestCase):
         self.assertEqual(failed.status_code, 502)
         self.assertIn("NASA IRSA", failed.json()["detail"])
         self.assertEqual(read.call_count, 2)
+
+    def test_bilinear_sampling_preserves_the_detector_edge_and_gaps(self):
+        data = np.array([[0, 2, np.nan], [4, 6, np.nan]])
+        x = np.array([0.5, -0.25, -0.75, 1, 1.5, np.nan])
+        y = np.full_like(x, 0.5)
+        np.testing.assert_allclose(
+            _sample_bilinear(data, x, y),
+            [3, 2, np.nan, 4, np.nan, np.nan],
+            equal_nan=True,
+        )
