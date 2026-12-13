@@ -5,7 +5,7 @@ import {
   findPreset,
   isValid,
   parseCoords,
-  toSearch,
+  PRESETS,
 } from "../lib/skyQuery";
 
 const FIELD = "rounded border border-rule bg-panel px-3 py-2.5 text-ink";
@@ -21,27 +21,29 @@ export default function SearchBar({ initial, onSearch }) {
     ? FOV_OPTIONS
     : [...FOV_OPTIONS, fov].sort((a, b) => a - b);
 
-  const submit = (e) => {
-    e.preventDefault();
-    const coords = parseCoords(text) ?? findPreset(text);
+  const search = (input) => {
+    const coords = parseCoords(input) ?? findPreset(input);
     if (!coords) {
-      setError(
-        "Enter RA and Dec in degrees, like 133.795, -7.245, or pick a preset. Name search isn't connected yet.",
-      );
+      setError("Enter RA and Dec in degrees, like 133.795, -7.245, or pick a preset.");
       return;
     }
     const q = { ...coords, fov };
     if (!isValid(q)) {
-      setError("RA must be from 0 to 360 and Dec from -90 to 90.");
+      setError("Use 0 ≤ RA < 360 and −90 ≤ Dec ≤ 90.");
       return;
     }
     setError("");
-    window.history.pushState(null, "", toSearch(q));
     onSearch(q);
   };
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        search(text);
+      }}
+      noValidate
+    >
       <div className="flex max-w-3xl flex-wrap gap-2">
         <label className="sr-only" htmlFor="q">
           Coordinates in degrees
@@ -75,6 +77,19 @@ export default function SearchBar({ initial, onSearch }) {
         >
           Search
         </button>
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-3">
+        {PRESETS.map(({ name }) => (
+          <button
+            key={name}
+            type="button"
+            className="cursor-pointer rounded border border-rule px-3 py-1 text-sm hover:bg-ink/10"
+            onClick={() => search(name)}
+          >
+            View {name}
+          </button>
+        ))}
       </div>
 
       {error && (

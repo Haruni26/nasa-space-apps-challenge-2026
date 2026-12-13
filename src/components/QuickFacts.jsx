@@ -23,13 +23,16 @@ function Facts({ items }) {
   );
 }
 
-export default function QuickFacts({ query }) {
+export default function QuickFacts({ query, search }) {
+  const found = search?.result
+    ? `${search.result.archiveLimitReached ? "At least " : ""}${search.result.matchedCount.toLocaleString()}`
+    : search?.error ? "Unavailable" : "Searching…";
   const patch = query
     ? [
         ["Right ascension", `${query.ra}° (${formatRa(query.ra)})`],
         ["Declination", `${query.dec}° (${formatDec(query.dec)})`],
         ["Field of view", `${query.fov} arcminutes`],
-        ["Images found", "6 (placeholder)"],
+        ["Images found", found],
       ]
     : null;
 

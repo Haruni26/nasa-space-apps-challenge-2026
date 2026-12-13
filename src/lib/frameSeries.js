@@ -1,87 +1,69 @@
-import { alignFrames, buildMask } from "./frameAlign";
-import { formatMjd, parseFrameName } from "./mjd";
-import { OBJECTS } from "./object";
+import { formatMjd } from "./mjd";
+import { toSearch } from "./skyQuery";
 
-// Every PNG anywhere under src/frames/ as { "../frames/<folder>/<file>.png": url }.
-// "**" means PNGs inside sub-folders of an object's folder are found too.
-const files = import.meta.glob("../frames/**/*.png", {
-  eager: true,
-  query: "?url",
-  import: "default",
-});
+const FRAME_LIMIT = 20;
 
-// The folders that exist directly inside src/frames/ (used to explain a miss).
-export function listFolders() {
-  const names = Object.keys(files)
-    .map((path) => path.split("/"))
-    .filter((p) => p.length > 3)
-    .map((p) => p[2]);
-  return [...new Set(names)].sort();
-}
+async function fetchArchive(url, signal, failureMessage) {
+  const response = await fetch(url, { signal });
+  if (response.ok) return response;
 
-// The PNGs for one object and scale, oldest observation first.
-export function listFrames(objectId, scaleId) {
-  const object = OBJECTS.find((o) => o.id === objectId);
-  if (!object) return [];
-  return Object.entries(files)
-    .map(([path, url]) => {
-      const parts = path.split("/");
-      return {
-        folder: parts[2],
-        url,
-        info: parseFrameName(parts[parts.length - 1]),
-      };
-    })
-    .filter(
-      (f) => f.folder === object.folder && f.info && f.info.scale === scaleId,
-    )
-    .sort((a, b) => a.info.mjd - b.info.mjd);
-}
-
-// PNG -> { width, height, values, mask }. values are 0-255 brightness; mask marks real data.
-// The color map is applied later in the browser, so switching maps never re-downloads anything.
-async function decode(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Could not load ${url}`);
-  const bitmap = await createImageBitmap(await res.blob());
-  const canvas = document.createElement("canvas");
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(bitmap, 0, 0);
-  const rgba = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
-
-  // A grayscale PNG has equal R, G, and B, so the red channel is the brightness.
-  const values = new Uint8ClampedArray(bitmap.width * bitmap.height);
-  for (let i = 0; i < values.length; i++) values[i] = rgba[i * 4];
-  return {
-    width: bitmap.width,
-    height: bitmap.height,
-    values,
-    mask: buildMask(rgba, bitmap.width, bitmap.height),
-  };
-}
-
-// Loads every frame for an object and scale, in time order: [{ mjd, label, tag, image }].
-export async function loadSeries(objectId, scaleId) {
-  const frames = listFrames(objectId, scaleId);
-  if (frames.length === 0) {
-    const object = OBJECTS.find((o) => o.id === objectId);
-    const folders = listFolders().join(", ") || "none";
-    throw new Error(
-      `No "${scaleId}" PNGs found in src/frames/${object?.folder}/. Folders that exist in src/frames/: ${folders}.`,
-    );
+  const body = await response.json().catch(() => null);
+  // Vite's proxy sends a plain-text 502 if its FastAPI target is unreachable.
+  // FastAPI's own 502 includes a JSON detail about the upstream archive.
+  if (response.status === 502 && typeof body?.detail !== "string") {
+    throw new Error("The site proxy could not reach FastAPI (HTTP 502). Check that the backend is running and try again.");
   }
-
-  const decoded = await Promise.all(
-    frames.map(async (f) => ({ info: f.info, image: await decode(f.url) })),
+  throw new Error(
+    typeof body?.detail === "string" ? body.detail : `${failureMessage} (HTTP ${response.status}).`,
   );
-  // Frames can come in different sizes; put them on one shared canvas so nothing appears to zoom.
-  const aligned = alignFrames(decoded.map((d) => d.image));
-  return decoded.map((d, i) => ({
-    mjd: d.info.mjd,
-    label: formatMjd(d.info.mjd),
-    tag: d.info.tag,
-    image: { ...aligned[i], hasData: aligned[i].mask.includes(1) },
-  }));
+}
+
+export async function searchObservations(query, signal) {
+  const response = await fetchArchive(
+    `/api/sky/search${toSearch(query)}&limit=${FRAME_LIMIT}`,
+    signal,
+    "Could not search SPHEREx",
+  );
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("The SPHEREx search API returned an unexpected response.");
+  }
+  const { observations, matched_count, archive_limit_reached } = await response.json();
+
+  // FastAPI selects the latest observations. Arrange that subset for forward playback.
+  const frames = observations.map((observation) => ({
+    id: observation.id,
+    mjd: observation.mjd,
+    label: formatMjd(observation.mjd),
+    band: observation.band,
+    collection: observation.collection,
+    imageUrl: observation.image_url,
+    fitsUrl: observation.fits_url,
+  })).sort((a, b) => a.mjd - b.mjd);
+
+  return { frames, matchedCount: matched_count, archiveLimitReached: archive_limit_reached };
+}
+
+export async function loadFrame(url, signal) {
+  const response = await fetchArchive(url, signal, "Could not load this preview");
+  const bitmap = await createImageBitmap(await response.blob());
+  try {
+    const { width, height } = bitmap;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0);
+    const rgba = ctx.getImageData(0, 0, width, height).data;
+
+    // FastAPI's PNG already encodes missing pixels in alpha and aligns the sky grid.
+    const values = new Uint8ClampedArray(width * height);
+    const mask = new Uint8Array(width * height);
+    for (let i = 0; i < values.length; i++) {
+      values[i] = rgba[i * 4];
+      mask[i] = rgba[i * 4 + 3];
+    }
+    return { width, height, values, mask };
+  } finally {
+    bitmap.close();
+  }
 }

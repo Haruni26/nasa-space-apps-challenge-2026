@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import SearchBar from "./components/SearchBar";
 import QuickFacts from "./components/QuickFacts";
 import Explorer from "./components/Explorer";
-import { parseQuery } from "./lib/skyQuery";
+import { searchObservations } from "./lib/frameSeries";
+import { parseQuery, toSearch } from "./lib/skyQuery";
 
 const PROJECT = {
   name: "I.R.I.S",
@@ -18,6 +19,37 @@ const H2 = "mb-6 font-serif text-3xl font-medium";
 export default function App() {
   // Starts from the URL, so a link like /?ra=133.795&dec=-7.245&fov=5 opens that view.
   const [query, setQuery] = useState(() => parseQuery(window.location.search));
+  const [settledSearch, setSettledSearch] = useState(null);
+  const search = settledSearch?.query === query ? settledSearch : null;
+
+  useEffect(() => {
+    const restoreSearch = () => setQuery(parseQuery(window.location.search));
+    window.addEventListener("popstate", restoreSearch);
+    return () => window.removeEventListener("popstate", restoreSearch);
+  }, []);
+
+  useEffect(() => {
+    if (!query) return;
+    const controller = new AbortController();
+
+    searchObservations(query, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setSettledSearch({ query, result });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setSettledSearch({ query, error: error.message });
+      });
+
+    // A new search owns its own request, so a late response cannot replace it.
+    return () => controller.abort();
+  }, [query]);
+
+  function showSearch(nextQuery) {
+    const url = toSearch(nextQuery);
+    if (window.location.search !== url) window.history.pushState(null, "", url);
+    setQuery(nextQuery);
+    document.getElementById("explorer")?.scrollIntoView();
+  }
 
   return (
     <>
@@ -41,7 +73,7 @@ export default function App() {
               {PROJECT.headline}
             </h1>
             <p className="mb-8 max-w-xl text-xl text-muted">{PROJECT.lede}</p>
-            <SearchBar initial={query} onSearch={setQuery} />
+            <SearchBar key={query ? toSearch(query) : ""} initial={query} onSearch={showSearch} />
           </section>
         </main>
       </div>
@@ -49,14 +81,14 @@ export default function App() {
       <section className={BAND} id="facts">
         <div className={WRAP}>
           <h2 className={H2}>Quick facts</h2>
-          <QuickFacts query={query} />
+          <QuickFacts query={query} search={search} />
         </div>
       </section>
 
       <section className={BAND} id="explorer">
         <div className={WRAP}>
           <h2 className={H2}>Explorer</h2>
-          <Explorer query={query} />
+          <Explorer query={query} search={search} onSearch={showSearch} />
         </div>
       </section>
 

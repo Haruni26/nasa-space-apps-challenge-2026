@@ -45,7 +45,7 @@ def to_png_bytes(data, **stretch):
     gray = stretch_to_uint8(arr, **stretch)
     # Pixels with no data (NaN/inf) become transparent, so the site can leave them empty.
     alpha = np.where(np.isfinite(arr), 255, 0).astype(np.uint8)
-    # FITS row 0 is the BOTTOM of the sky image; PNG row 0 is the TOP. Flip so north is up.
+    # FITS starts at the bottom and PNG at the top. The input sky grid sets the orientation.
     gray, alpha = (np.ascontiguousarray(np.flipud(a)) for a in (gray, alpha))
     image = Image.merge("LA", (Image.fromarray(gray), Image.fromarray(alpha)))
     buffer = io.BytesIO()

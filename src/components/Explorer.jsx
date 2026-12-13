@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { COLORMAPS, getLut, gradientOf } from "../lib/colormaps";
-import { loadSeries } from "../lib/frameSeries";
-import { OBJECTS, SCALES } from "../lib/object";
+import { loadFrame } from "../lib/frameSeries";
+import { toSearch } from "../lib/skyQuery";
+import ObservationFilters from "./ObservationFilters";
 
 const CONTROL = "mb-7 grid min-w-0 gap-2";
-const LABEL = "font-semibold";
-const FIELD = "rounded border border-rule bg-panel px-3 py-2.5 text-ink";
 const RANGE = "w-full accent-ink disabled:opacity-40";
+const PLACEHOLDER = "grid aspect-square place-content-center gap-3 rounded-2xl border border-rule bg-panel p-6 text-center text-muted";
 const BTN =
   "cursor-pointer rounded border border-ink px-3.5 py-1.5 text-ink hover:bg-ink/10 disabled:cursor-default disabled:opacity-40";
 const NAV_BTN =
@@ -27,55 +27,79 @@ function Chevron({ left }) {
   );
 }
 
-export default function Explorer() {
-  const canvasRef = useRef(null);
-  const [objectId, setObjectId] = useState("");
-  const [scale, setScale] = useState("");
-  const [colormap, setColormap] = useState("grayscale");
-  const [frame, setFrame] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [loaded, setLoaded] = useState({ key: null, frames: [], error: "" });
+export default function Explorer({ query, search, onSearch }) {
+  const result = search?.result;
+  const filtered = query?.startDate || query?.endDate || query?.band;
 
-  const object = OBJECTS.find((o) => o.id === objectId);
-  const scaleInfo = SCALES.find((s) => s.id === scale);
-  const key = objectId && scale ? `${objectId}/${scale}` : null;
+  let message = "Search for coordinates or choose a sample object to load images.";
+  if (query) message = "Searching the SPHEREx archive…";
+  if (result) message = "No SPHEREx observations cover these coordinates.";
+  if (result && filtered) message = "No SPHEREx observations match these coordinates and filters.";
+  if (search?.error) message = search.error;
+  return (
+    <>
+      {query && <ObservationFilters key={toSearch(query)} query={query} onSearch={onSearch} />}
+      {result?.frames.length ? (
+        <FramePlayer result={result} />
+      ) : (
+        <div className={`${PLACEHOLDER} max-w-xl`}>
+          <p role={search?.error ? "alert" : "status"}>{message}</p>
+          {search?.error && (
+            <button type="button" className={`${BTN} justify-self-center`} onClick={() => onSearch({ ...query })}>
+              Retry search
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
 
-  // Load every frame for the chosen object and scale, once, so stepping is instant.
-  useEffect(() => {
-    if (!key) return;
-    let ignore = false;
-    loadSeries(objectId, scale)
-      .then((frames) => {
-        if (!ignore) setLoaded({ key, frames, error: "" });
-      })
-      .catch((err) => {
-        if (!ignore) setLoaded({ key, frames: [], error: err.message });
-      });
-    return () => {
-      ignore = true;
-    };
-  }, [key, objectId, scale]);
-
-  const settled = key !== null && loaded.key === key;
-  const frames = settled ? loaded.frames : [];
+function FramePlayer({ result }) {
+  const { frames, matchedCount, archiveLimitReached } = result;
   const count = frames.length;
-  const index = Math.min(frame, Math.max(count - 1, 0));
-  const current = frames[index] ?? null;
+  const canvasRef = useRef(null);
+  const [colormap, setColormap] = useState("grayscale");
+  const [index, setIndex] = useState(count - 1);
+  const [playing, setPlaying] = useState(false);
+  const [previews, setPreviews] = useState({});
+  const current = frames[index];
+  const preview = previews[current.id];
+  const image = preview?.image;
 
+  // Fetch only the selected frame. Decoded pixels stay available for this search.
   useEffect(() => {
-    if (!playing || count < 2) return;
-    const id = window.setInterval(
-      () => setFrame((f) => (Math.min(f, count - 1) + 1) % count),
-      700,
-    );
-    return () => window.clearInterval(id);
-  }, [playing, count]);
+    if (preview) return;
+    const controller = new AbortController();
+    loadFrame(current.imageUrl, controller.signal)
+      .then((image) => {
+        if (!controller.signal.aborted) {
+          setPreviews((previous) => ({ ...previous, [current.id]: { image } }));
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setPreviews((previous) => ({
+            ...previous,
+            [current.id]: { error: error.message },
+          }));
+        }
+      });
+    return () => controller.abort();
+  }, [current, preview]);
+
+  // Give the frame time on screen after it arrives, even on a slow connection.
+  useEffect(() => {
+    if (!playing || !preview || count < 2) return;
+    const timer = window.setTimeout(() => setIndex((i) => (i + 1) % count), 700);
+    return () => window.clearTimeout(timer);
+  }, [playing, preview, count, index]);
 
   // Redraw whenever the frame or color map changes. Empty pixels stay transparent (black behind).
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !current) return;
-    const { width, height, values, mask } = current.image;
+    if (!canvas || !image) return;
+    const { width, height, values, mask } = image;
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
@@ -87,69 +111,59 @@ export default function Explorer() {
       out.data[o] = r;
       out.data[o + 1] = g;
       out.data[o + 2] = b;
-      out.data[o + 3] = mask[i] ? 255 : 0;
+      out.data[o + 3] = mask[i];
     });
     ctx.putImageData(out, 0, 0);
-  }, [current, colormap]);
-
-  const chooseObject = (e) => {
-    setObjectId(e.target.value);
-    setFrame(0);
-    setPlaying(false);
-  };
+  }, [image, colormap]);
 
   const step = (delta) => {
     setPlaying(false);
-    setFrame((index + delta + count) % count);
+    setIndex((index + delta + count) % count);
   };
-
-  let message = "Choose an object to begin.";
-  if (objectId) message = "Now choose a scale to load the images.";
-  if (key) message = "Loading images…";
-  if (settled && count === 0) {
-    message = loaded.error;
-  }
 
   return (
     <div className="grid items-start gap-10 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
       <figure>
-        {current ? (
+        {image ? (
           <div className="relative">
             <canvas
               ref={canvasRef}
               className="block w-full rounded-2xl border border-rule bg-black [image-rendering:pixelated]"
               role="img"
-              aria-label={`${object.name}, visit ${index + 1} of ${count}`}
+              aria-label={`SPHEREx image from ${current.label}, frame ${index + 1} of ${count}`}
             />
             <span className="absolute bottom-3 left-3 rounded-full bg-black/60 px-3 py-1 text-xs text-white">
               SPHEREx data: NASA/JPL-Caltech/IPAC
             </span>
           </div>
         ) : (
-          <div className="grid aspect-square place-items-center rounded-2xl border border-rule bg-panel p-6 text-center text-muted">
-            {message}
+          <div className={PLACEHOLDER}>
+            <p role={preview?.error ? "alert" : "status"}>
+              {preview?.error ?? "Loading SPHEREx preview…"}
+            </p>
+            {preview?.error && (
+              <button
+                type="button"
+                className={`${BTN} justify-self-center`}
+                onClick={() => {
+                  setPlaying(false);
+                  setPreviews((previous) => ({ ...previous, [current.id]: undefined }));
+                }}
+              >
+                Retry preview
+              </button>
+            )}
           </div>
         )}
         <figcaption className="mt-3 text-sm text-muted">
-          {current ? (
-            <>
-              <strong className="text-ink">
-                {object.name}, {scaleInfo.label}
-              </strong>
-              <br />
-              MJD {current.mjd.toFixed(4)} ({current.label})
-              {!current.image.hasData && (
-                <>
-                  <br />
-                  <span className="text-signal">
-                    This image has no data: every pixel is transparent.
-                  </span>
-                </>
-              )}
-            </>
-          ) : (
-            "The time series appears here, in order of observation time."
-          )}
+          <strong className="text-ink">{current.label}</strong>
+          <br />
+          MJD {current.mjd.toFixed(4)} · {current.band} ·{" "}
+          {current.collection.replace("spherex_", "").replaceAll("_", " ").toUpperCase()}
+          <br />
+          <a className="underline hover:text-ink" href={current.fitsUrl}>
+            Original FITS
+          </a>
         </figcaption>
 
         <div className="mt-5 flex items-center justify-between gap-3">
@@ -179,7 +193,10 @@ export default function Explorer() {
             type="button"
             className={BTN}
             disabled={count < 2}
-            onClick={() => setPlaying((p) => !p)}
+            onClick={() => {
+              if (!playing && index === count - 1) setIndex(0);
+              setPlaying(!playing);
+            }}
           >
             {playing ? "Pause" : "Play"}
           </button>
@@ -193,57 +210,23 @@ export default function Explorer() {
             disabled={count < 2}
             onChange={(e) => {
               setPlaying(false);
-              setFrame(Number(e.target.value));
+              setIndex(Number(e.target.value));
             }}
           />
         </div>
       </figure>
 
       <div>
-        <div className={CONTROL}>
-          <label className={LABEL} htmlFor="object">
-            Object
-          </label>
-          <select
-            id="object"
-            className={FIELD}
-            value={objectId}
-            onChange={chooseObject}
-          >
-            <option value="">Select an object</option>
-            {OBJECTS.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <fieldset
-          className={`${CONTROL} disabled:opacity-40`}
-          disabled={!objectId}
-        >
-          <legend className={`${LABEL} mb-2`}>Scale</legend>
-          {SCALES.map((s) => (
-            <label
-              key={s.id}
-              className="flex cursor-pointer items-center gap-2"
-            >
-              <input
-                type="radio"
-                name="scale"
-                className="accent-ink"
-                value={s.id}
-                checked={scale === s.id}
-                onChange={() => setScale(s.id)}
-              />
-              {s.label}
-            </label>
-          ))}
-        </fieldset>
+        <p className="mb-6 text-sm text-muted">
+          {archiveLimitReached
+            ? `Showing ${count} previews. The archive capped this search at ${matchedCount.toLocaleString()} matches.`
+            : count === matchedCount
+              ? `Showing all ${count} matching ${count === 1 ? "image" : "images"}.`
+              : `Showing the newest ${count} of ${matchedCount.toLocaleString()} matching images.`}
+        </p>
 
         <fieldset className={CONTROL}>
-          <legend className={`${LABEL} mb-2`}>Color map</legend>
+          <legend className="mb-2 font-semibold">Color map</legend>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-2">
             {Object.entries(COLORMAPS).map(([id, { label }]) => (
               <button

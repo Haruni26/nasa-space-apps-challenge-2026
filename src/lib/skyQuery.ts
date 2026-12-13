@@ -4,10 +4,38 @@
 export const DEFAULT_FOV = 5;
 export const FOV_OPTIONS = [2, 5, 10, 20, 30];
 
-// WISE 0855 comes from the challenge page (08h55m10.831s, -7d14m42.53s).
-// TODO: add Barnard's Star, Epsilon Indi B, RW Aurigae, R Draconis once you have
-// coordinates (SIMBAD, or a backend name lookup). Fast movers drift, so note the epoch.
-export const PRESETS = [{ name: "WISE 0855", ra: 133.795129, dec: -7.245147 }];
+// WISE 0855 uses the challenge coordinates. The other presets use the centers
+// of the corresponding 2025 FITS sample cutouts in this repository.
+export const PRESETS = [
+  { name: "WISE 0855", ra: 133.795129, dec: -7.245147 },
+  { name: "Epsilon Indi", ra: 330.894, dec: -56.8043 },
+  { name: "Barnard’s Star", ra: 269.445, dec: 4.76728 },
+  { name: "RW Aurigae", ra: 76.9561, dec: 30.4012 },
+  { name: "R Draconis", ra: 248.136, dec: 66.7567 },
+];
+
+export const BANDS = [
+  ["D1", "0.744–1.116"],
+  ["D2", "1.099–1.651"],
+  ["D3", "1.636–2.421"],
+  ["D4", "2.423–3.822"],
+  ["D5", "3.809–4.420"],
+  ["D6", "4.412–5.002"],
+];
+
+function validDate(value?: string) {
+  if (!value) return true;
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+export function filterError({ startDate, endDate, band }) {
+  if (!validDate(startDate) || !validDate(endDate)) return "Enter valid UTC dates.";
+  if (startDate && endDate && startDate > endDate) return "Start date must be on or before end date.";
+  if (band && !BANDS.some(([id]) => band === id)) return "Choose a SPHEREx detector band.";
+  return "";
+}
 
 export function isValid(q) {
   return (
@@ -18,8 +46,9 @@ export function isValid(q) {
     q.dec >= -90 &&
     q.dec <= 90 &&
     Number.isFinite(q.fov) &&
-    q.fov > 0 &&
-    q.fov <= 60
+    q.fov >= 0.1 &&
+    q.fov <= 60 &&
+    !filterError(q)
   );
 }
 
@@ -32,8 +61,8 @@ export function parseCoords(text) {
 }
 
 export function findPreset(text) {
-  const name = text.trim().toLowerCase();
-  return PRESETS.find((p) => p.name.toLowerCase() === name) ?? null;
+  const name = text.trim().toLowerCase().replaceAll(/['’]/g, "");
+  return PRESETS.find((p) => p.name.toLowerCase().replaceAll(/['’]/g, "") === name) ?? null;
 }
 
 // Reads ?ra=133.795&dec=-7.245&fov=5 so a shared link reopens the same view.
@@ -44,12 +73,19 @@ export function parseQuery(search) {
     ra: Number(p.get("ra")),
     dec: Number(p.get("dec")),
     fov: p.has("fov") ? Number(p.get("fov")) : DEFAULT_FOV,
+    startDate: p.get("start_date") ?? "",
+    endDate: p.get("end_date") ?? "",
+    band: p.get("band") ?? "",
   };
   return isValid(q) ? q : null;
 }
 
 export function toSearch(q) {
-  return `?${new URLSearchParams({ ra: String(q.ra), dec: String(q.dec), fov: String(q.fov) })}`;
+  const params = new URLSearchParams({ ra: String(q.ra), dec: String(q.dec), fov: String(q.fov) });
+  if (q.startDate) params.set("start_date", q.startDate);
+  if (q.endDate) params.set("end_date", q.endDate);
+  if (q.band) params.set("band", q.band);
+  return `?${params}`;
 }
 
 // Degrees to hours/minutes/seconds so people can cross-check against catalogs.
