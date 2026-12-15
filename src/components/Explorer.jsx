@@ -60,7 +60,7 @@ function FramePlayer({ result }) {
   const count = frames.length;
   const canvasRef = useRef(null);
   const [colormap, setColormap] = useState("grayscale");
-  const [index, setIndex] = useState(count - 1);
+  const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [previews, setPreviews] = useState({});
   const current = frames[index];

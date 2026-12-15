@@ -15,7 +15,7 @@ npm run dev
 
 Open the URL Vite prints and choose WISE 0855, Epsilon Indi, Barnard’s Star, RW Aurigae, or R Draconis. You can also enter RA and Dec in degrees. The four stellar presets use the centers of the corresponding 2025 sample FITS cutouts. They hold the patch fixed while the stars can move through it.
 
-In the Explorer, set either or both **UTC dates** and choose a **detector band**, then select **Apply filters**. **Clear filters** keeps the sky position and field of view. The Explorer starts at the newest frame. Use Previous, Next, the slider, or Play to move through the latest 20 matching images. Resubmitting a search checks IRSA for newly indexed exposures.
+In the Explorer, set either or both **UTC dates** and choose a **detector band**, then select **Apply filters**. **Clear filters** keeps the sky position and field of view. The Explorer starts at the first frame in the timeline. Use Previous, Next, the slider, or Play to move through the latest 20 matching images in chronological order. Resubmitting a search checks IRSA for newly indexed exposures.
 
 The dev command starts FastAPI and waits for it before starting Vite. Vite forwards `/api` to `127.0.0.1:8000`. Press Ctrl+C to stop both. Restart the dev command after editing the backend. If you already started FastAPI separately, stop it before running `npm run dev`.
 
