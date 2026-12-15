@@ -37,7 +37,8 @@ export default function App() {
         if (!controller.signal.aborted) setSettledSearch({ query, result });
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setSettledSearch({ query, error: error.message });
+        if (!controller.signal.aborted)
+          setSettledSearch({ query, error: error.message });
       });
 
     // A new search owns its own request, so a late response cannot replace it.
@@ -73,22 +74,26 @@ export default function App() {
               {PROJECT.headline}
             </h1>
             <p className="mb-8 max-w-xl text-xl text-muted">{PROJECT.lede}</p>
-            <SearchBar key={query ? toSearch(query) : ""} initial={query} onSearch={showSearch} />
+            <SearchBar
+              key={query ? toSearch(query) : ""}
+              initial={query}
+              onSearch={showSearch}
+            />
           </section>
         </main>
       </div>
-
-      <section className={BAND} id="facts">
-        <div className={WRAP}>
-          <h2 className={H2}>Quick facts</h2>
-          <QuickFacts query={query} search={search} />
-        </div>
-      </section>
 
       <section className={BAND} id="explorer">
         <div className={WRAP}>
           <h2 className={H2}>Explorer</h2>
           <Explorer query={query} search={search} onSearch={showSearch} />
+        </div>
+      </section>
+
+      <section className={BAND} id="facts">
+        <div className={WRAP}>
+          <h2 className={H2}>Quick facts</h2>
+          <QuickFacts query={query} search={search} />
         </div>
       </section>
 
