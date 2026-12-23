@@ -15,6 +15,54 @@ const WRAP = "mx-auto max-w-[68rem] px-6";
 const BAND = "border-t border-rule py-9";
 const H2 = "mb-6 font-serif text-3xl font-medium";
 
+function ThemeToggle() {
+  const [dark, setDark] = useState(
+    () => document.documentElement.dataset.theme === "dark",
+  );
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
+
+  function toggle() {
+    const theme = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    setDark(!dark);
+    try {
+      localStorage.setItem("iris-theme", theme);
+    } catch {
+      // The toggle still works when the browser blocks storage.
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={label}
+      title={label}
+      className="grid size-11 cursor-pointer place-items-center rounded-full border border-rule hover:bg-plate"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        className="size-5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {dark ? (
+          <>
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+          </>
+        ) : (
+          <path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" />
+        )}
+      </svg>
+    </button>
+  );
+}
+
 export default function App() {
   // Starts from the URL, so a link like /?ra=133.795&dec=-7.245&fov=5 opens that view.
   const [query, setQuery] = useState(() => parseQuery(window.location.search));
@@ -53,21 +101,35 @@ export default function App() {
 
   return (
     <>
-      <div className={WRAP}>
-        <header className="flex items-center justify-between py-5">
-          <a className="font-serif text-[1.35rem] font-semibold" href="#top">
-            {PROJECT.name}
+      <header id="top" className="border-b border-rule bg-panel">
+        <div className="mx-auto flex max-w-272 items-center justify-between gap-2 px-3 py-3 sm:px-6 sm:py-4">
+          <a className="flex items-center gap-4" href="#top">
+            <span className="font-serif text-xl font-semibold tracking-wide sm:text-3xl">
+              {PROJECT.name}
+            </span>
           </a>
-          <nav className="flex gap-6" aria-label="Main">
-            <a className="text-muted hover:text-ink" href="#facts">
-              Quick facts
-            </a>
-            <a className="text-muted hover:text-ink" href="#explorer">
+          <nav
+            className="flex items-center gap-3 text-sm font-medium sm:gap-6 sm:text-base"
+            aria-label="Main"
+          >
+            <a
+              className="py-2 hover:underline underline-offset-4"
+              href="#explorer"
+            >
               Explorer
             </a>
+            <a
+              className="py-2 text-muted hover:text-ink hover:underline underline-offset-4"
+              href="#facts"
+            >
+              Quick facts
+            </a>
+            <ThemeToggle />
           </nav>
-        </header>
-        <main id="top">
+        </div>
+      </header>
+      <div className={WRAP}>
+        <main>
           <section className="py-6">
             <h1 className="mb-2 font-serif text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.05] font-medium tracking-[-0.02em]">
               {PROJECT.headline}

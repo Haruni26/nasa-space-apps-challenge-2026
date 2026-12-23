@@ -2,6 +2,7 @@
 
 @theme {
   --color-plate: #dde3ea;
+  --color-field: #fff;
   --color-panel: #f3f6fa;
   --color-ink: #101b33;
   --color-muted: #55627d;
@@ -9,6 +10,17 @@
   --color-rule: #b7c1d0;
   --font-serif: "Newsreader", Georgia, serif;
   --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-plate: #0c1424;
+  --color-panel: #162338;
+  --color-ink: #e5efff;
+  --color-muted: #b0bfd6;
+  --color-rule: #435571;
+  --color-signal: #ff94bb;
+  --color-field: #101c30;
 }
 
 @layer base {
@@ -26,7 +38,7 @@
 }
 
 .field {
-  @apply mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-rule bg-white px-2 py-2 text-base text-ink;
+  @apply mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-rule bg-field px-2 py-2 text-base text-ink;
 }
 
 @media (prefers-reduced-motion: no-preference) {
