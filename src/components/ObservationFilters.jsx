@@ -1,63 +1,41 @@
-import { useState } from "react";
-import { BANDS, filterError } from "../lib/skyQuery";
+import { BANDS } from "../lib/skyQuery";
 
-const FIELD = "w-full rounded border border-rule bg-panel px-3 py-2 text-ink";
-
-export default function ObservationFilters({ query, onSearch }) {
-  const [startDate, setStartDate] = useState(query.startDate ?? "");
-  const [endDate, setEndDate] = useState(query.endDate ?? "");
-  const [band, setBand] = useState(query.band ?? "");
-  const [error, setError] = useState("");
-
-  function apply(event) {
-    event.preventDefault();
-    const values = { startDate, endDate, band };
-    const message = filterError(values);
-    setError(message);
-    if (!message) onSearch({ ...query, ...values });
-  }
-
-  function clear() {
-    setStartDate("");
-    setEndDate("");
-    setBand("");
-    setError("");
-    onSearch({ ...query, startDate: "", endDate: "", band: "" });
+export default function ObservationFilters({ filters, onChange, onReset }) {
+  function field(name) {
+    return {
+      value: filters[name],
+      onChange: (event) => onChange({ ...filters, [name]: event.target.value }),
+    };
   }
 
   return (
-    <form className="mb-8" onSubmit={apply}>
-      <fieldset>
-        <legend className="mb-3 font-semibold">Observation filters</legend>
-        <div className="grid max-w-3xl gap-3 sm:grid-cols-3">
-          <label className="grid gap-1 text-sm">
-            Start date (UTC)
-            <input className={FIELD} type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
-          </label>
-          <label className="grid gap-1 text-sm">
-            End date (UTC)
-            <input className={FIELD} type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
-          </label>
-          <label className="grid gap-1 text-sm">
-            Detector band
-            <select className={FIELD} value={band} onChange={(event) => setBand(event.target.value)}>
-              <option value="">All wavelength bands</option>
-              {BANDS.map(([id, range]) => (
-                <option key={id} value={id}>{id} ({range} µm)</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-3">
-          <button type="submit" className="cursor-pointer rounded bg-ink px-4 py-2 font-semibold text-plate hover:bg-ink/90">
-            Apply filters
-          </button>
-          <button type="button" className="cursor-pointer rounded border border-rule px-4 py-2 hover:bg-ink/10" onClick={clear}>
-            Clear filters
-          </button>
-        </div>
-        {error && <p className="mt-3 text-signal" role="alert">{error}</p>}
-      </fieldset>
-    </form>
+    <fieldset className="mt-5 min-w-0 border-t border-rule pt-4">
+      <legend className="sr-only">Observation filters</legend>
+      <div className="mb-3 flex items-center justify-between">
+        <span className="font-semibold">Observation filters</span>
+        <button type="button" className="cursor-pointer text-sm underline underline-offset-4" onClick={onReset}>
+          Reset filters
+        </button>
+      </div>
+      <div className="grid grid-cols-2 gap-3 text-sm text-muted">
+        <label className="min-w-0">
+          Start date (UTC)
+          <input className="field" type="date" {...field("startDate")} />
+        </label>
+        <label className="min-w-0">
+          End date (UTC)
+          <input className="field" type="date" {...field("endDate")} />
+        </label>
+        <label className="col-span-2">
+          Wavelength band
+          <select className="field" {...field("band")}>
+            <option value="">All wavelength bands</option>
+            {BANDS.map(([id, range]) => (
+              <option key={id} value={id}>{id} ({range} µm)</option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </fieldset>
   );
 }

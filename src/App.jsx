@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import SearchBar from "./components/SearchBar";
 import QuickFacts from "./components/QuickFacts";
 import Explorer from "./components/Explorer";
 import { searchObservations } from "./lib/frameSeries";
@@ -13,7 +12,7 @@ const PROJECT = {
 
 // Repeated class strings live here so a style change happens in one place.
 const WRAP = "mx-auto max-w-[68rem] px-6";
-const BAND = "border-t border-rule py-16";
+const BAND = "border-t border-rule py-9";
 const H2 = "mb-6 font-serif text-3xl font-medium";
 
 export default function App() {
@@ -49,7 +48,7 @@ export default function App() {
     const url = toSearch(nextQuery);
     if (window.location.search !== url) window.history.pushState(null, "", url);
     setQuery(nextQuery);
-    document.getElementById("explorer")?.scrollIntoView();
+    document.getElementById("viewer")?.scrollIntoView();
   }
 
   return (
@@ -69,16 +68,11 @@ export default function App() {
           </nav>
         </header>
         <main id="top">
-          <section className="pt-12 pb-12 md:pb-20">
-            <h1 className="mb-5 max-w-160 font-serif text-[clamp(2.5rem,6vw,4.5rem)] leading-[1.05] font-medium tracking-[-0.02em]">
+          <section className="py-6">
+            <h1 className="mb-2 font-serif text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.05] font-medium tracking-[-0.02em]">
               {PROJECT.headline}
             </h1>
-            <p className="mb-8 max-w-xl text-xl text-muted">{PROJECT.lede}</p>
-            <SearchBar
-              key={query ? toSearch(query) : ""}
-              initial={query}
-              onSearch={showSearch}
-            />
+            <p className="max-w-3xl text-lg text-muted">{PROJECT.lede}</p>
           </section>
         </main>
       </div>

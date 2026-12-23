@@ -60,6 +60,10 @@ export function parseCoords(text) {
   return Number.isFinite(ra) && Number.isFinite(dec) ? { ra, dec } : null;
 }
 
+export function presetName(query) {
+  return PRESETS.find(({ ra, dec }) => ra === query?.ra && dec === query?.dec)?.name;
+}
+
 export function findPreset(text) {
   const name = text.trim().toLowerCase().replaceAll(/['’]/g, "");
   return PRESETS.find((p) => p.name.toLowerCase().replaceAll(/['’]/g, "") === name) ?? null;

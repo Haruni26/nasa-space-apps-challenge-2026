@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { COLORMAPS, getLut, gradientOf } from "../lib/colormaps";
 import { loadFrame } from "../lib/frameSeries";
-import { toSearch } from "../lib/skyQuery";
-import ObservationFilters from "./ObservationFilters";
+import { BANDS, presetName, toSearch } from "../lib/skyQuery";
+import SearchBar from "./SearchBar";
+import sample from "../frames/barnards_star_dir/stretch_dir/60915_432626204_barnards_star_1_stretch.png";
 
-const CONTROL = "mb-7 grid min-w-0 gap-2";
-const RANGE = "w-full accent-ink disabled:opacity-40";
+const VIEWER = "min-w-0 scroll-mt-4 lg:col-start-1 lg:row-start-1 lg:row-span-3";
+
+const CONTROL = "min-w-0 rounded-2xl border border-rule bg-panel p-4 lg:col-start-2 lg:row-start-2";
+const RANGE = "h-11 min-w-0 flex-1 cursor-pointer accent-ink disabled:opacity-40";
 const PLACEHOLDER = "grid aspect-square place-content-center gap-3 rounded-2xl border border-rule bg-panel p-6 text-center text-muted";
 const BTN =
-  "cursor-pointer rounded border border-ink px-3.5 py-1.5 text-ink hover:bg-ink/10 disabled:cursor-default disabled:opacity-40";
+  "cursor-pointer rounded-lg border border-ink px-5 py-2.5 text-ink hover:bg-ink/10 disabled:cursor-default disabled:opacity-40";
 const NAV_BTN =
-  "inline-flex cursor-pointer items-center gap-2 rounded-full border border-ink px-5 py-2.5 text-ink hover:bg-ink/10 disabled:cursor-default disabled:opacity-40";
+  "inline-flex cursor-pointer items-center gap-2 rounded-full border border-ink px-3 py-2.5 sm:px-5 text-ink hover:bg-ink/10 disabled:cursor-default disabled:opacity-40";
 
 function Chevron({ left }) {
   return (
@@ -31,18 +34,31 @@ export default function Explorer({ query, search, onSearch }) {
   const result = search?.result;
   const filtered = query?.startDate || query?.endDate || query?.band;
 
-  let message = "Search for coordinates or choose a sample object to load images.";
-  if (query) message = "Searching the SPHEREx archive…";
-  if (result) message = "No SPHEREx observations cover these coordinates.";
-  if (result && filtered) message = "No SPHEREx observations match these coordinates and filters.";
-  if (search?.error) message = search.error;
+  const title = presetName(query) ?? (query ? `${query.ra}°, ${query.dec}°` : "Barnard’s Star");
+  const message = search?.error ?? (!result
+    ? "Searching the SPHEREx archive…"
+    : filtered
+      ? "No observations match these filters. Try a wider date range or reset filters."
+      : "No observations cover this position. Check the coordinates or try a sample.");
+
   return (
-    <>
-      {query && <ObservationFilters key={toSearch(query)} query={query} onSearch={onSearch} />}
-      {result?.frames.length ? (
-        <FramePlayer result={result} />
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-8">
+      <SearchBar key={query ? toSearch(query) : ""} initial={query} onSearch={onSearch} />
+      {!query ? (
+        <figure id="viewer" className={VIEWER}>
+          <ImageView title={title} source={() => sample}>
+            <img src={sample} alt="SPHEREx sample of Barnard’s Star" className="block aspect-square w-full rounded-2xl bg-black object-contain" />
+          </ImageView>
+          <figcaption className="mt-3 flex items-center justify-between gap-2">
+            <strong className="font-serif text-2xl">{title}</strong>
+            <span className="text-sm text-muted">Sample image</span>
+          </figcaption>
+        </figure>
+      ) : result?.frames.length ? (
+        <FramePlayer result={result} title={title} />
       ) : (
-        <div className={`${PLACEHOLDER} max-w-xl`}>
+        <div id="viewer" className={`${VIEWER} ${PLACEHOLDER}`}>
+          {!search && <Spinner />}
           <p role={search?.error ? "alert" : "status"}>{message}</p>
           {search?.error && (
             <button type="button" className={`${BTN} justify-self-center`} onClick={() => onSearch({ ...query })}>
@@ -51,11 +67,41 @@ export default function Explorer({ query, search, onSearch }) {
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }
 
-function FramePlayer({ result }) {
+function Spinner() {
+  return <span aria-hidden="true" className="mx-auto size-6 rounded-full border-2 border-rule border-t-ink motion-safe:animate-spin" />;
+}
+
+function ImageView({ title, children, source, onOpen }) {
+  const dialog = useRef(null);
+  const enlarged = useRef(null);
+
+  function expand() {
+    onOpen?.();
+    enlarged.current.src = source();
+    dialog.current.showModal();
+  }
+
+  return (
+    <div className="relative">
+      {children}
+      <button type="button" onClick={expand} className="absolute top-3 right-3 cursor-pointer rounded-lg border border-white/40 bg-black/70 px-3 py-2 text-sm text-white hover:bg-black">
+        Fullscreen
+      </button>
+      <dialog ref={dialog} aria-label={title} className="m-auto h-dvh max-h-none w-screen max-w-none bg-black backdrop:bg-black">
+        <img ref={enlarged} alt={title} className="size-full object-contain [image-rendering:pixelated]" />
+        <button type="button" className="absolute top-4 right-4 cursor-pointer rounded-lg bg-panel px-4 py-2" onClick={() => dialog.current.close()}>
+          Close
+        </button>
+      </dialog>
+    </div>
+  );
+}
+
+function FramePlayer({ result, title }) {
   const { frames, matchedCount, archiveLimitReached } = result;
   const count = frames.length;
   const canvasRef = useRef(null);
@@ -64,6 +110,7 @@ function FramePlayer({ result }) {
   const [playing, setPlaying] = useState(false);
   const [previews, setPreviews] = useState({});
   const current = frames[index];
+  const wavelength = BANDS.find(([id]) => id === current.band)?.[1];
   const preview = previews[current.id];
   const image = preview?.image;
 
@@ -122,10 +169,10 @@ function FramePlayer({ result }) {
   };
 
   return (
-    <div className="grid items-start gap-10 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-      <figure>
+    <>
+      <figure id="viewer" className={VIEWER}>
         {image ? (
-          <div className="relative">
+          <ImageView title={`${title} · ${current.label} · ${current.band}`} source={() => canvasRef.current.toDataURL()} onOpen={() => setPlaying(false)}>
             <canvas
               ref={canvasRef}
               className="block w-full rounded-2xl border border-rule bg-black [image-rendering:pixelated]"
@@ -135,9 +182,10 @@ function FramePlayer({ result }) {
             <span className="absolute bottom-3 left-3 rounded-full bg-black/60 px-3 py-1 text-xs text-white">
               SPHEREx data: NASA/JPL-Caltech/IPAC
             </span>
-          </div>
+          </ImageView>
         ) : (
           <div className={PLACEHOLDER}>
+            {!preview && <Spinner />}
             <p role={preview?.error ? "alert" : "status"}>
               {preview?.error ?? "Loading SPHEREx preview…"}
             </p>
@@ -156,26 +204,27 @@ function FramePlayer({ result }) {
           </div>
         )}
         <figcaption className="mt-3 text-sm text-muted">
-          <strong className="text-ink">{current.label}</strong>
+          <strong className="block font-serif text-2xl text-ink">{title}</strong>
+          <span className="font-semibold text-ink">{current.label} · {current.band}{wavelength && ` (${wavelength} µm)`}</span>
           <br />
-          MJD {current.mjd.toFixed(4)} · {current.band} ·{" "}
+          MJD {current.mjd.toFixed(4)} ·{" "}
           {current.collection.replace("spherex_", "").replaceAll("_", " ").toUpperCase()}
-          <br />
+          {" · "}
           <a className="underline hover:text-ink" href={current.fitsUrl}>
             Original FITS
           </a>
         </figcaption>
 
-        <div className="mt-5 flex items-center justify-between gap-3">
+        <div className="mt-5 flex items-center justify-between gap-2">
           <button
             type="button"
             className={NAV_BTN}
             disabled={count < 2}
             onClick={() => step(-1)}
           >
-            <Chevron left /> Previous
+            <Chevron left /> <span className="max-sm:sr-only">Previous</span>
           </button>
-          <span className="text-lg font-semibold">
+          <span className="whitespace-nowrap font-semibold tabular-nums">
             {index + 1} / {count}
           </span>
           <button
@@ -184,11 +233,11 @@ function FramePlayer({ result }) {
             disabled={count < 2}
             onClick={() => step(1)}
           >
-            Next <Chevron />
+            <span className="max-sm:sr-only">Next</span> <Chevron />
           </button>
         </div>
 
-        <div className="mt-4 flex items-center gap-3">
+        <div className="mt-4 flex items-center gap-2">
           <button
             type="button"
             className={BTN}
@@ -214,38 +263,33 @@ function FramePlayer({ result }) {
             }}
           />
         </div>
+        <p role="status" className="mt-3 text-sm text-muted">
+          {archiveLimitReached && "At least "}
+          {matchedCount.toLocaleString()} {matchedCount === 1 ? "observation" : "observations"} found.
+          {matchedCount > count && ` Showing the newest ${count}, earliest first.`}
+        </p>
       </figure>
 
-      <div>
-        <p className="mb-6 text-sm text-muted">
-          {archiveLimitReached
-            ? `Showing ${count} previews. The archive capped this search at ${matchedCount.toLocaleString()} matches.`
-            : count === matchedCount
-              ? `Showing all ${count} matching ${count === 1 ? "image" : "images"}.`
-              : `Showing the newest ${count} of ${matchedCount.toLocaleString()} matching images.`}
-        </p>
-
-        <fieldset className={CONTROL}>
-          <legend className="mb-2 font-semibold">Color map</legend>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-2">
-            {Object.entries(COLORMAPS).map(([id, { label }]) => (
-              <button
-                key={id}
-                type="button"
-                className="grid cursor-pointer gap-1.5 rounded border border-rule bg-panel p-1.5 text-left text-sm text-ink aria-pressed:border-ink aria-pressed:outline-2 aria-pressed:outline-ink"
-                aria-pressed={colormap === id}
-                onClick={() => setColormap(id)}
-              >
-                <span
-                  className="block h-2.5 rounded-sm"
-                  style={{ backgroundImage: gradientOf(id) }}
-                />
-                {label}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+      <div className={CONTROL} role="group" aria-labelledby="color-map-title">
+        <h3 id="color-map-title" className="mb-3 font-semibold">Color map</h3>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2">
+          {Object.entries(COLORMAPS).map(([id, { label }]) => (
+            <button
+              key={id}
+              type="button"
+              className="grid min-w-0 cursor-pointer gap-1.5 [overflow-wrap:anywhere] rounded border border-rule bg-panel hover:bg-plate p-1.5 text-left text-sm text-ink aria-pressed:border-ink aria-pressed:outline-2 aria-pressed:outline-ink"
+              aria-pressed={colormap === id}
+              onClick={() => setColormap(id)}
+            >
+              <span
+                className="block h-2.5 rounded-sm"
+                style={{ backgroundImage: gradientOf(id) }}
+              />
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
