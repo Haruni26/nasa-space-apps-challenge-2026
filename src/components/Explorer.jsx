@@ -3,7 +3,6 @@ import { COLORMAPS, getLut, gradientOf } from "../lib/colormaps";
 import { loadFrame } from "../lib/frameSeries";
 import { BANDS, presetName, toSearch } from "../lib/skyQuery";
 import SearchBar from "./SearchBar";
-import sample from "../frames/barnards_star_dir/stretch_dir/60915_432626204_barnards_star_1_stretch.png";
 
 const VIEWER = "min-w-0 scroll-mt-4 lg:col-start-1 lg:row-start-1 lg:row-span-3";
 
@@ -34,7 +33,7 @@ export default function Explorer({ query, search, onSearch }) {
   const result = search?.result;
   const filtered = query?.startDate || query?.endDate || query?.band;
 
-  const title = presetName(query) ?? (query ? `${query.ra}°, ${query.dec}°` : "Barnard’s Star");
+  const title = presetName(query) ?? (query ? `${query.ra}°, ${query.dec}°` : "");
   const message = search?.error ?? (!result
     ? "Searching the SPHEREx archive…"
     : filtered
@@ -45,15 +44,9 @@ export default function Explorer({ query, search, onSearch }) {
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-8">
       <SearchBar key={query ? toSearch(query) : ""} initial={query} onSearch={onSearch} />
       {!query ? (
-        <figure id="viewer" className={VIEWER}>
-          <ImageView title={title} source={() => sample}>
-            <img src={sample} alt="SPHEREx sample of Barnard’s Star" className="block aspect-square w-full rounded-2xl bg-black object-contain" />
-          </ImageView>
-          <figcaption className="mt-3 flex items-center justify-between gap-2">
-            <strong className="font-serif text-2xl">{title}</strong>
-            <span className="text-sm text-muted">Sample image</span>
-          </figcaption>
-        </figure>
+        <div id="viewer" className={`${VIEWER} ${PLACEHOLDER}`}>
+          <p>Search for an object</p>
+        </div>
       ) : result?.frames.length ? (
         <FramePlayer result={result} title={title} />
       ) : (
